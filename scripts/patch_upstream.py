@@ -72,7 +72,7 @@ for dependency in (
 ):
     if dependency not in content:
         raise SystemExit("Could not locate expected native hook dependency: " + dependency.strip())
-    content = content.replace(dependency + "\\n", "", 1)
+    content = content.replace(dependency + "\n", "", 1)
 
 pattern = r'(debug\s*\{.*?signingConfig\s+)signingConfigs\.release'
 content, count = re.subn(pattern, r'\1signingConfigs.debug', content, count=1, flags=re.S)
