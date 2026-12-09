@@ -13,26 +13,44 @@ replacement = 'if (names.contains("full") && names.contains("x86"))'
 if blocked in content:
     content = content.replace(blocked, replacement, 1)
 elif replacement not in content:
-    raise SystemExit("Could not find the upstream full/x64 variant guard; refusing an unsafe patch.")
+    raise SystemExit("Could not find the upstream full/x64 variant guard.")
 
-# Android API 37 is not published in the stable SDK repository yet.
-# API 36 is sufficient to build an app that runs on Android 17.
 if "compileSdkVersion 37" in content:
     content = content.replace("compileSdkVersion 37", "compileSdkVersion 36", 1)
 elif "compileSdkVersion 36" not in content:
-    raise SystemExit("Could not identify compileSdkVersion 37/36; refusing an unsafe patch.")
+    raise SystemExit("Could not identify compileSdkVersion 37/36.")
 
-# Use the stable CMake package available to the hosted runner.
 if "version = '4.0.0+'" in content:
     content = content.replace("version = '4.0.0+'", "version = '3.31.6'", 1)
 elif "version = '3.31.6'" not in content:
-    raise SystemExit("Could not identify upstream CMake version; refusing an unsafe patch.")
+    raise SystemExit("Could not identify upstream CMake version.")
 
-# Debug builds must not depend on a private release keystore.
+flag = 'buildConfigField "boolean", "EXTERA_HOOK_EMBEDDED", "true"'
+if flag not in content:
+    raise SystemExit("Could not locate full-flavor ExteraHook BuildConfig flag.")
+content = content.replace(flag, 'buildConfigField "boolean", "EXTERA_HOOK_EMBEDDED", "false"', 1)
+
 pattern = r'(debug\s*\{.*?signingConfig\s+)signingConfigs\.release'
 content, count = re.subn(pattern, r'\1signingConfigs.debug', content, count=1, flags=re.S)
 if count != 1 and "signingConfig signingConfigs.debug" not in content:
-    raise SystemExit("Could not switch the debug signing config; refusing an unsafe patch.")
+    raise SystemExit("Could not switch debug signing config.")
 
 gradle.write_text(content, encoding="utf-8")
-print("Patched fullX64 enablement, compile SDK 36, CMake 3.31.6, and debug signing.")
+
+cmake = root / "TMessagesProj/jni/CMakeLists.txt"
+native = cmake.read_text(encoding="utf-8")
+needle = 'set(EXTERA_HOOK_EMBEDDED OFF CACHE BOOL "Embed exteraHook sources into tmessages")'
+insert = needle + '''
+
+# LSPlant and ShadowHook do not provide x86_64 Prefab libraries.
+# Keep the full application and its independent Python plugin runtime buildable.
+if (ANDROID_ABI STREQUAL "x86_64")
+    set(EXTERA_HOOK_EMBEDDED OFF CACHE BOOL "Embed exteraHook sources into tmessages" FORCE)
+endif()'''
+if needle in native and "do not provide x86_64 Prefab libraries" not in native:
+    native = native.replace(needle, insert, 1)
+elif "do not provide x86_64 Prefab libraries" not in native:
+    raise SystemExit("Could not locate EXTERA_HOOK_EMBEDDED default in CMakeLists.txt.")
+cmake.write_text(native, encoding="utf-8")
+
+print("Patched fullX64, API 36, CMake 3.31.6, x86_64 ExteraHook disablement, and debug signing.")
