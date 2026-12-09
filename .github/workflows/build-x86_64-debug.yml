@@ -48,10 +48,17 @@ jobs:
         run: python3 scripts/patch_upstream.py upstream
 
       - name: Prepare build configuration
+        env:
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
         run: |
-          cat > upstream/API_KEYS <<'EOF'
-          APP_ID = 4
-          APP_HASH = "0123456789abcdef0123456789abcdef"
+          if [ -z "$TELEGRAM_APP_ID" ] || [ -z "$TELEGRAM_APP_HASH" ]; then
+            echo "::error::Set TELEGRAM_APP_ID and TELEGRAM_APP_HASH in repository Actions secrets."
+            exit 1
+          fi
+          cat > upstream/API_KEYS <<EOF
+          APP_ID = $TELEGRAM_APP_ID
+          APP_HASH = "$TELEGRAM_APP_HASH"
           MAPS_V2_API = ""
           EOF
           python -m pip install --upgrade pip setuptools wheel
