@@ -72,10 +72,14 @@ jobs:
           }
           allprojects {
               repositories {
+                  // AndroidX artifacts are published to Google's Maven repository,
+                  // not Maven Central. Keep both repositories available.
+                  google()
                   maven {
                       name = "GoogleMavenCentralMirror"
                       url = uri("https://maven-central.storage-download.googleapis.com/maven2")
                   }
+                  mavenCentral()
               }
           }
           EOF
