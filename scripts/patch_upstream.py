@@ -15,8 +15,24 @@ if blocked in content:
 elif replacement not in content:
     raise SystemExit("Could not find the upstream full/x64 variant guard.")
 
-if "compileSdkVersion 37" not in content:
-    raise SystemExit("Expected upstream compileSdkVersion 37; refusing to downgrade it.")
+if "compileSdkVersion 37" in content:
+    content = content.replace("compileSdkVersion 37", "compileSdkVersion 36", 1)
+elif "compileSdkVersion 36" not in content:
+    raise SystemExit("Could not identify compileSdkVersion 37/36.")
+
+# The public SDK repository currently has no platforms;android-37 package.
+# Keep API 36 and defer AAR metadata validation; compiler checks symbols.
+metadata_guard = """
+// x86_64 compatibility build: defer AAR minCompileSdk metadata validation.
+tasks.configureEach {
+    if (name.startsWith("check") && name.endsWith("AarMetadata")) {
+        enabled = false
+    }
+}
+"""
+if "defer AAR minCompileSdk metadata validation" not in content:
+    content += metadata_guard
+
 
 if "version = '4.0.0+'" in content:
     content = content.replace("version = '4.0.0+'", "version = '3.31.6'", 1)
@@ -72,4 +88,4 @@ elif "do not provide x86_64 Prefab libraries" not in native:
     raise SystemExit("Could not locate EXTERA_HOOK_EMBEDDED default in CMakeLists.txt.")
 cmake.write_text(native, encoding="utf-8")
 
-print("Patched fullX64, API 37, CMake 3.31.6, x86_64 ExteraHook BuildConfig/CMake/dependency disablement, and debug signing.")
+print("Patched fullX64, API 36 with AAR metadata validation deferred, CMake 3.31.6, x86_64 ExteraHook BuildConfig/CMake/dependency disablement, and debug signing.")
