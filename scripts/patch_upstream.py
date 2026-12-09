@@ -22,6 +22,13 @@ if "compileSdkVersion 37" in content:
 elif "compileSdkVersion 36" not in content:
     raise SystemExit("Could not identify compileSdkVersion 37/36; refusing an unsafe patch.")
 
+# The stable SDK repository provides CMake 3.31.6; upstream's 4.0.0+ floor
+# is not currently resolvable through sdkmanager in the hosted runner.
+if "version = '4.0.0+'" in content:
+    content = content.replace("version = '4.0.0+'", "version = '3.31.6'", 1)
+elif "version = '3.31.6'" not in content:
+    raise SystemExit("Could not identify upstream CMake version; refusing an unsafe patch.")
+
 # Debug builds must not depend on a private release keystore.
 pattern = r'(debug\\s*\\{.*?signingConfig\\s+)signingConfigs\\.release'
 content, count = re.subn(pattern, r'\\1signingConfigs.debug', content, count=1, flags=re.S)
@@ -29,4 +36,4 @@ if count != 1 and "signingConfig signingConfigs.debug" not in content:
     raise SystemExit("Could not switch the debug signing config; refusing an unsafe patch.")
 
 gradle.write_text(content, encoding="utf-8")
-print("Patched fullX64 enablement, stable compile SDK 36, and debug signing.")
+print("Patched fullX64 enablement, stable compile SDK 36, CMake 3.31.6, and debug signing.")
