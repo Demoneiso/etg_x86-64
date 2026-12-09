@@ -38,6 +38,19 @@ if cmake_on not in content:
     raise SystemExit("Could not locate full-flavor CMake ExteraHook ON argument.")
 content = content.replace(cmake_on, '"-DEXTERA_HOOK_EMBEDDED=OFF"', 1)
 
+# AGP resolves Prefab packages from variant dependencies before CMake evaluates
+# EXTERA_HOOK_EMBEDDED. These hook AARs have no x86_64 Prefab libraries.
+# Remove only the native hook stack from the x86_64 build; the Python SDK and
+# its regular plugin runtime remain in the full flavor.
+for dependency in (
+    '    fullImplementation("com.exteragram.hook:hook-core:1.0.0")',
+    '    fullImplementation("com.exteragram.hook.thirdparty:lsplant:6.4-extera.8")',
+    '    fullImplementation("com.bytedance.android:shadowhook:2.0.1")',
+):
+    if dependency not in content:
+        raise SystemExit("Could not locate expected ExteraHook dependency: " + dependency.strip())
+    content = content.replace(dependency + "\\n", "", 1)
+
 pattern = r'(debug\s*\{.*?signingConfig\s+)signingConfigs\.release'
 content, count = re.subn(pattern, r'\1signingConfigs.debug', content, count=1, flags=re.S)
 if count != 1 and "signingConfig signingConfigs.debug" not in content:
@@ -61,4 +74,4 @@ elif "do not provide x86_64 Prefab libraries" not in native:
     raise SystemExit("Could not locate EXTERA_HOOK_EMBEDDED default in CMakeLists.txt.")
 cmake.write_text(native, encoding="utf-8")
 
-print("Patched fullX64, API 36, CMake 3.31.6, x86_64 ExteraHook BuildConfig/CMake disablement, and debug signing.")
+print("Patched fullX64, API 36, CMake 3.31.6, x86_64 ExteraHook BuildConfig/CMake/dependency disablement, and debug signing.")
