@@ -79,6 +79,16 @@ content, count = re.subn(pattern, r'\1signingConfigs.debug', content, count=1, f
 if count != 1 and "signingConfig signingConfigs.debug" not in content:
     raise SystemExit("Could not switch debug signing config.")
 
+# The hook-core AAR publishes an exterahook Prefab package without x86_64.
+# Its Java/Kotlin API is still needed by the full Python plugin engine, but the
+# native hook backend is disabled for this ABI. Disable Prefab consumption so
+# AGP does not fail before CMake can honor EXTERA_HOOK_EMBEDDED=OFF.
+build_features = '        prefab true'
+if build_features in content:
+    content = content.replace(build_features, '        prefab false', 1)
+elif '        prefab false' not in content:
+    raise SystemExit("Could not locate Prefab buildFeatures switch.")
+
 gradle.write_text(content, encoding="utf-8")
 
 cmake = root / "TMessagesProj/jni/CMakeLists.txt"
