@@ -1,0 +1,75 @@
+name: Build exteraGram x86_64 (Debug)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: etg-x64-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout build configuration
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;4.0.0"
+
+      - name: Fetch upstream exteraGram sources
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/exteraSquad/exteraGram.git upstream
+
+      - name: Patch upstream for full x86_64
+        run: python3 scripts/patch_upstream.py upstream
+
+      - name: Prepare build configuration
+        run: |
+          cat > upstream/API_KEYS <<'EOF'
+          APP_ID = 4
+          APP_HASH = "0123456789abcdef0123456789abcdef"
+          MAPS_V2_API = ""
+          EOF
+          python -m pip install --upgrade pip setuptools wheel
+
+      - name: Build full x86_64 Debug APK
+        working-directory: upstream
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :TMessagesProj:assembleFullX64Debug
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exteraGram-full-x86_64-debug
+          path: |
+            upstream/TMessagesProj/build/outputs/apk/**/*.apk
+            upstream/TMessagesProj/build/outputs/mapping/**/*
+          if-no-files-found: warn
+          retention-days: 14
