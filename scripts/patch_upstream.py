@@ -30,6 +30,14 @@ if flag not in content:
     raise SystemExit("Could not locate full-flavor ExteraHook BuildConfig flag.")
 content = content.replace(flag, 'buildConfigField "boolean", "EXTERA_HOOK_EMBEDDED", "false"', 1)
 
+# The full flavor passes EXTERA_HOOK_EMBEDDED=ON to CMake independently
+# of the BuildConfig field. Turn it off as well for x86_64 so CMake does not
+# resolve Android Prefab packages that have no x86_64 binaries.
+cmake_on = '"-DEXTERA_HOOK_EMBEDDED=ON"'
+if cmake_on not in content:
+    raise SystemExit("Could not locate full-flavor CMake ExteraHook ON argument.")
+content = content.replace(cmake_on, '"-DEXTERA_HOOK_EMBEDDED=OFF"', 1)
+
 pattern = r'(debug\s*\{.*?signingConfig\s+)signingConfigs\.release'
 content, count = re.subn(pattern, r'\1signingConfigs.debug', content, count=1, flags=re.S)
 if count != 1 and "signingConfig signingConfigs.debug" not in content:
@@ -53,4 +61,4 @@ elif "do not provide x86_64 Prefab libraries" not in native:
     raise SystemExit("Could not locate EXTERA_HOOK_EMBEDDED default in CMakeLists.txt.")
 cmake.write_text(native, encoding="utf-8")
 
-print("Patched fullX64, API 36, CMake 3.31.6, x86_64 ExteraHook disablement, and debug signing.")
+print("Patched fullX64, API 36, CMake 3.31.6, x86_64 ExteraHook BuildConfig/CMake disablement, and debug signing.")
