@@ -1,0 +1,1 @@
+Trigger x86_64 debug build after TELEGRAM_APP_HASH secret setup.
