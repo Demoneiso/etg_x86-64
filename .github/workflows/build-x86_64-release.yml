@@ -1,0 +1,113 @@
+name: Build exteraGram x86_64 (Release)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: etg-x64-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout build configuration
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+
+      - name: Fetch upstream exteraGram sources
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/exteraSquad/exteraGram.git upstream
+
+      - name: Patch upstream for full x86_64
+        run: python3 scripts/patch_upstream.py upstream
+
+      - name: Prepare build configuration
+        env:
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+        run: |
+          if [ -z "$TELEGRAM_APP_HASH" ]; then
+            echo "::error::Set TELEGRAM_APP_HASH in repository Actions secrets."
+            exit 1
+          fi
+          cat > upstream/API_KEYS <<EOF
+          APP_ID = 39936027
+          APP_HASH = "$TELEGRAM_APP_HASH"
+          MAPS_V2_API = ""
+          EOF
+          python -m pip install --upgrade pip setuptools wheel
+
+      - name: Configure Maven Central mirror
+        run: |
+          cat > "$RUNNER_TEMP/gradle-mirror.init.gradle" <<'EOF'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  gradlePluginPortal()
+                  maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+                  }
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+                  }
+                  mavenCentral()
+              }
+          }
+          EOF
+
+      - name: Build full x86_64 Release APK
+        working-directory: upstream
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace --init-script "$RUNNER_TEMP/gradle-mirror.init.gradle" :TMessagesProj:assembleFullX64Release
+
+      - name: Verify APK architecture and plugin SDK
+        run: |
+          APK=$(find upstream/TMessagesProj/build/outputs/apk -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          python3 scripts/verify_x86_64_apk.py "$APK"
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exteraGram-full-x86_64-release
+          path: |
+            upstream/TMessagesProj/build/outputs/apk/**/*.apk
+            upstream/TMessagesProj/build/outputs/mapping/**/*
+          if-no-files-found: warn
+          retention-days: 14
