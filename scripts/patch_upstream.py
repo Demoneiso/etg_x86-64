@@ -79,6 +79,12 @@ content, count = re.subn(pattern, r'\1signingConfigs.debug', content, count=1, f
 if count != 1 and "signingConfig signingConfigs.debug" not in content:
     raise SystemExit("Could not switch debug signing config.")
 
+# CI release artifacts use the standard debug key until a project-owned keystore is added.
+release_pattern = r'(buildTypes\s*\{.*?release\s*\{.*?signingConfig\s+)signingConfigs\.release'
+content, release_count = re.subn(release_pattern, r'\1signingConfigs.debug', content, count=1, flags=re.S)
+if release_count != 1 and not re.search(r'buildTypes\s*\{.*?release\s*\{.*?signingConfig\s+signingConfigs\.debug', content, flags=re.S):
+    raise SystemExit("Could not switch release signing config to debug.")
+
 # The hook-core AAR publishes an exterahook Prefab package without x86_64.
 # Its Java/Kotlin API is still needed by the full Python plugin engine, but the
 # native hook backend is disabled for this ABI. Disable Prefab consumption so
